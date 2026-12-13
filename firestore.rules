@@ -1,0 +1,1509 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // Global Safety Net: Deny all reads and writes by default
+    // =========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Hardened Primitive Helpers
+    // =========================================================================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string &&
+        id.size() >= 1 &&
+        id.size() <= 128 &&
+        id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Zero-trust server-verified admin check:
+    // 1. Document exists in server-managed /admins/{uid} (never client-writable), OR
+    // 2. Bootstrapped project owner email WITH strictly verified email_verified == true.
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (
+          'email' in request.auth.token &&
+          'email_verified' in request.auth.token &&
+          request.auth.token.email == 'harshmahato150@gmail.com' &&
+          request.auth.token.email_verified == true
+        )
+      );
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(value) {
+      return value is timestamp && value <= request.time;
+    }
+
+    function isValidDiscipline(value) {
+      return value in ['DRAWING', 'SINGING', 'STORYTELLING', 'VOICEOVER'];
+    }
+
+    function isValidCompetitionStatus(value) {
+      return value in [
+        'UPCOMING',
+        'REGISTRATION_OPEN',
+        'SLOTS_FULL',
+        'REGISTRATION_CLOSED',
+        'SUBMISSION_OPEN',
+        'SUBMISSION_CLOSED',
+        'UNDER_EVALUATION',
+        'RESULTS_ANNOUNCED',
+        'COMPLETED'
+      ];
+    }
+
+    function isValidRegistrationStatus(value) {
+      return value in ['CONFIRMED', 'CANCELLED'];
+    }
+
+    function isValidSubmissionStatus(value) {
+      return value in ['PENDING_REVIEW', 'APPROVED', 'REJECTED'];
+    }
+
+    function isValidImageMimeType(value) {
+      return value in [
+        'image/jpeg',
+        'image/jpg',
+        'image/png'
+      ];
+    }
+
+    function isValidAudioMimeType(value) {
+      return value in [
+        'audio/mpeg',
+        'audio/mp3',
+        'audio/wav',
+        'audio/x-wav',
+        'audio/wave',
+        'audio/vnd.wave'
+      ];
+    }
+
+    function isValidMimeType(value) {
+      return isValidImageMimeType(value) || isValidAudioMimeType(value);
+    }
+
+    function isValidAuditActionType(value) {
+      return value in [
+        'COMPETITION_CREATED',
+        'COMPETITION_UPDATED',
+        'COMPETITION_PUBLISHED',
+        'COMPETITION_UNPUBLISHED',
+        'COMPETITION_DELETED',
+        'SUBMISSION_APPROVED',
+        'SUBMISSION_REJECTED',
+        'SUBMISSION_RESET_PENDING',
+        'CERTIFICATE_ISSUED',
+        'CERTIFICATE_REVOKED',
+        'WINNER_DECLARED',
+        'LEADERBOARD_UPDATED',
+        'NOTIFICATION_DISPATCHED',
+        'ARTWORK_FEATURED',
+        'ARTWORK_PUBLISHED'
+      ];
+    }
+
+    function isValidProfileTheme(value) {
+      return value in [
+        'CLASSIC_STUDIO',
+        'MIDNIGHT_AURORA',
+        'ROYAL_AMBER',
+        'EMERALD_ATELIER',
+        'CRIMSON_STAGE'
+      ];
+    }
+
+    function isValidMembershipTierValue(value) {
+      return value in ['FREE', 'PREMIUM'];
+    }
+
+    function hasActiveVerifiedPremium(userId) {
+      let membershipPath = /databases/$(database)/documents/memberships/$(userId);
+      return exists(membershipPath) &&
+        get(membershipPath).data.tier == 'PREMIUM' &&
+        get(membershipPath).data.status == 'ACTIVE' &&
+        (!('expiresAt' in get(membershipPath).data) || get(membershipPath).data.expiresAt > request.time) &&
+        (!('currentPeriodEnd' in get(membershipPath).data) || get(membershipPath).data.currentPeriodEnd > request.time);
+    }
+
+    function isValidAuditCollection(value) {
+      return value in [
+        'competitions',
+        'submissions',
+        'certificates',
+        'registrations',
+        'winners',
+        'leaderboard',
+        'notifications',
+        'artworks'
+      ];
+    }
+
+    function isValidNotificationType(value) {
+      return value in [
+        'NEW_COMPETITION',
+        'REGISTRATION',
+        'SUBMISSION',
+        'SUBMISSION_REVIEW',
+        'DEADLINE',
+        'WINNER',
+        'CERTIFICATE',
+        'PREMIUM_MEMBERSHIP',
+        'PLATFORM_ANNOUNCEMENT',
+        'ANNOUNCEMENT'
+      ];
+    }
+
+    function isBoundedStringList(value, maxCount) {
+      return value is list &&
+        value.size() <= maxCount &&
+        (value.size() == 0 || value[0] is string);
+    }
+
+    function isOptionalHttpsUrl(data, field) {
+      return !(field in data) || (
+        data[field] is string &&
+        data[field].size() >= 8 &&
+        data[field].size() <= 1024 &&
+        data[field].matches('^https://.*$')
+      );
+    }
+
+    // =========================================================================
+    // Entity Validators (1:1 Parity with firebase-blueprint.json & Kotlin DTOs)
+    // =========================================================================
+
+    function isValidNotificationPreferences(prefs) {
+      return prefs is map &&
+        prefs.keys().hasAll([
+          'competitionAnnouncements',
+          'registrationAndSubmissions',
+          'deadlineReminders',
+          'winnerAndCertificates',
+          'premiumUpdates',
+          'platformAnnouncements'
+        ]) &&
+        prefs.keys().hasOnly([
+          'competitionAnnouncements',
+          'registrationAndSubmissions',
+          'deadlineReminders',
+          'winnerAndCertificates',
+          'premiumUpdates',
+          'platformAnnouncements'
+        ]) &&
+        prefs.competitionAnnouncements is bool &&
+        prefs.registrationAndSubmissions is bool &&
+        prefs.deadlineReminders is bool &&
+        prefs.winnerAndCertificates is bool &&
+        prefs.premiumUpdates is bool &&
+        prefs.platformAnnouncements is bool;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string &&
+        isValidId(data.userId) &&
+        data.userId == request.auth.uid &&
+        data.displayName is string &&
+        data.displayName.size() >= 1 &&
+        data.displayName.size() <= 80 &&
+        data.handle is string &&
+        data.handle.size() >= 2 &&
+        data.handle.size() <= 40 &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 254)) &&
+        (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 1024)) &&
+        data.bio is string &&
+        data.bio.size() <= 500 &&
+        data.city is string &&
+        data.city.size() <= 120 &&
+        data.primaryDiscipline is string &&
+        isValidDiscipline(data.primaryDiscipline) &&
+        data.profileBannerTagline is string &&
+        data.profileBannerTagline.size() <= 160 &&
+        isBoundedStringList(data.creativeInterests, 15) &&
+        (!('selectedProfileTheme' in data) || (
+          data.selectedProfileTheme is string &&
+          isValidProfileTheme(data.selectedProfileTheme) &&
+          (data.selectedProfileTheme == 'CLASSIC_STUDIO' || hasActiveVerifiedPremium(request.auth.uid))
+        )) &&
+        (!('notificationPreferences' in data) || isValidNotificationPreferences(data.notificationPreferences)) &&
+        data.authProvider == 'google.com' &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt) &&
+        isValidTimestamp(data.lastLoginAt);
+    }
+
+    function hasValidFcmTokenKeys(data) {
+      return data.keys().hasAll([
+        'userId',
+        'token',
+        'platform',
+        'appVersion',
+        'sdkInt',
+        'active',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId',
+        'token',
+        'platform',
+        'appVersion',
+        'sdkInt',
+        'active',
+        'createdAt',
+        'updatedAt'
+      ]);
+    }
+
+    function isValidFcmToken(data, expectedUserId) {
+      return data.userId is string &&
+        isValidId(data.userId) &&
+        data.userId == expectedUserId &&
+        data.token is string &&
+        data.token.size() >= 20 &&
+        data.token.size() <= 4096 &&
+        data.platform == 'ANDROID' &&
+        data.appVersion is string &&
+        data.appVersion.size() >= 1 &&
+        data.appVersion.size() <= 32 &&
+        data.sdkInt is int &&
+        data.sdkInt >= 21 &&
+        data.sdkInt <= 99 &&
+        data.active is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function hasValidCompetitionKeys(data) {
+      return data.keys().hasAll([
+        'title',
+        'subtitle',
+        'category',
+        'description',
+        'topic',
+        'totalSlots',
+        'availableSlots',
+        'registrationDeadline',
+        'submissionDeadline',
+        'rules',
+        'eligibility',
+        'recognitionHighlight',
+        'recognitionHighlights',
+        'status',
+        'bannerPreset',
+        'featured',
+        'published',
+        'hostName',
+        'tags',
+        'createdBy',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'title',
+        'subtitle',
+        'category',
+        'description',
+        'topic',
+        'totalSlots',
+        'availableSlots',
+        'registrationDeadline',
+        'submissionDeadline',
+        'registrationDeadlineAt',
+        'submissionDeadlineAt',
+        'rules',
+        'eligibility',
+        'recognitionHighlight',
+        'recognitionHighlights',
+        'status',
+        'bannerPreset',
+        'bannerImageUrl',
+        'featured',
+        'published',
+        'hostName',
+        'tags',
+        'createdBy',
+        'createdAt',
+        'updatedAt'
+      ]);
+    }
+
+    function isValidCompetition(data) {
+      return data.title is string &&
+        data.title.size() >= 3 &&
+        data.title.size() <= 120 &&
+        data.subtitle is string &&
+        data.subtitle.size() <= 180 &&
+        data.category is string &&
+        isValidDiscipline(data.category) &&
+        data.description is string &&
+        data.description.size() >= 10 &&
+        data.description.size() <= 3000 &&
+        data.topic is string &&
+        data.topic.size() >= 2 &&
+        data.topic.size() <= 200 &&
+        data.totalSlots is int &&
+        data.totalSlots >= 1 &&
+        data.totalSlots <= 100000 &&
+        data.availableSlots is int &&
+        data.availableSlots >= 0 &&
+        data.availableSlots <= data.totalSlots &&
+        data.registrationDeadline is string &&
+        data.registrationDeadline.size() >= 1 &&
+        data.registrationDeadline.size() <= 80 &&
+        data.submissionDeadline is string &&
+        data.submissionDeadline.size() >= 1 &&
+        data.submissionDeadline.size() <= 80 &&
+        (!('registrationDeadlineAt' in data) || data.registrationDeadlineAt is timestamp) &&
+        (!('submissionDeadlineAt' in data) || data.submissionDeadlineAt is timestamp) &&
+        isBoundedStringList(data.rules, 25) &&
+        isBoundedStringList(data.eligibility, 15) &&
+        data.recognitionHighlight is string &&
+        data.recognitionHighlight.size() <= 200 &&
+        isBoundedStringList(data.recognitionHighlights, 10) &&
+        data.status is string &&
+        isValidCompetitionStatus(data.status) &&
+        data.bannerPreset is string &&
+        isValidDiscipline(data.bannerPreset) &&
+        isOptionalHttpsUrl(data, 'bannerImageUrl') &&
+        data.featured is bool &&
+        data.published is bool &&
+        data.hostName is string &&
+        data.hostName.size() >= 2 &&
+        data.hostName.size() <= 120 &&
+        isBoundedStringList(data.tags, 10) &&
+        data.createdBy is string &&
+        isValidId(data.createdBy) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function hasValidRegistrationKeys(data) {
+      return data.keys().hasAll([
+        'userId',
+        'competitionId',
+        'competitionName',
+        'competitionCategory',
+        'competitionTopic',
+        'participantName',
+        'emailAddress',
+        'phoneNumber',
+        'submissionDeadline',
+        'status',
+        'rulesAccepted',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId',
+        'competitionId',
+        'competitionName',
+        'competitionCategory',
+        'competitionTopic',
+        'participantName',
+        'emailAddress',
+        'phoneNumber',
+        'submissionDeadline',
+        'status',
+        'rulesAccepted',
+        'createdAt',
+        'updatedAt'
+      ]);
+    }
+
+    function isValidRegistration(data) {
+      return data.userId is string &&
+        isValidId(data.userId) &&
+        data.competitionId is string &&
+        isValidId(data.competitionId) &&
+        data.competitionName is string &&
+        data.competitionName.size() >= 1 &&
+        data.competitionName.size() <= 120 &&
+        data.competitionCategory is string &&
+        isValidDiscipline(data.competitionCategory) &&
+        data.competitionTopic is string &&
+        data.competitionTopic.size() >= 1 &&
+        data.competitionTopic.size() <= 200 &&
+        data.participantName is string &&
+        data.participantName.size() >= 2 &&
+        data.participantName.size() <= 80 &&
+        data.emailAddress is string &&
+        data.emailAddress.size() >= 3 &&
+        data.emailAddress.size() <= 254 &&
+        data.phoneNumber is string &&
+        data.phoneNumber.size() >= 5 &&
+        data.phoneNumber.size() <= 32 &&
+        data.submissionDeadline is string &&
+        data.submissionDeadline.size() >= 1 &&
+        data.submissionDeadline.size() <= 80 &&
+        data.status is string &&
+        isValidRegistrationStatus(data.status) &&
+        data.rulesAccepted is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function hasValidSubmissionKeys(data) {
+      return data.keys().hasAll([
+        'userId',
+        'competitionId',
+        'registrationId',
+        'competitionTitle',
+        'competitionTopic',
+        'category',
+        'entryTitle',
+        'creatorNotes',
+        'attachmentName',
+        'mediaUrl',
+        'mimeType',
+        'fileSizeBytes',
+        'status',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId',
+        'competitionId',
+        'registrationId',
+        'competitionTitle',
+        'competitionTopic',
+        'category',
+        'entryTitle',
+        'creatorNotes',
+        'attachmentName',
+        'mediaUrl',
+        'storagePath',
+        'mimeType',
+        'fileSizeBytes',
+        'durationMillis',
+        'status',
+        'rejectionReason',
+        'reviewFeedback',
+        'reviewedBy',
+        'reviewedAt',
+        'createdAt',
+        'updatedAt'
+      ]);
+    }
+
+    function isValidSubmission(data) {
+      return data.userId is string &&
+        isValidId(data.userId) &&
+        data.competitionId is string &&
+        isValidId(data.competitionId) &&
+        data.registrationId is string &&
+        isValidId(data.registrationId) &&
+        data.competitionTitle is string &&
+        data.competitionTitle.size() >= 1 &&
+        data.competitionTitle.size() <= 120 &&
+        data.competitionTopic is string &&
+        data.competitionTopic.size() >= 1 &&
+        data.competitionTopic.size() <= 200 &&
+        data.category is string &&
+        isValidDiscipline(data.category) &&
+        data.entryTitle is string &&
+        data.entryTitle.size() >= 2 &&
+        data.entryTitle.size() <= 120 &&
+        data.creatorNotes is string &&
+        data.creatorNotes.size() <= 2000 &&
+        data.attachmentName is string &&
+        data.attachmentName.size() >= 1 &&
+        data.attachmentName.size() <= 255 &&
+        data.mediaUrl is string &&
+        data.mediaUrl.size() >= 8 &&
+        data.mediaUrl.size() <= 1024 &&
+        data.mediaUrl.matches('^https://.*$') &&
+        (
+          !('storagePath' in data) ||
+          (
+            data.storagePath is string &&
+            data.storagePath.size() >= 10 &&
+            data.storagePath.size() <= 512 &&
+            data.storagePath.matches('^submissions/' + data.userId + '/' + data.competitionId + '/' + data.competitionId + '_' + data.userId + '/.+$')
+          )
+        ) &&
+        data.mimeType is string &&
+        isValidMimeType(data.mimeType) &&
+        data.fileSizeBytes is int &&
+        data.fileSizeBytes >= 1 &&
+        (
+          (data.category == 'DRAWING' && isValidImageMimeType(data.mimeType) && data.fileSizeBytes <= 15728640) ||
+          (data.category in ['SINGING', 'STORYTELLING', 'VOICEOVER'] && isValidAudioMimeType(data.mimeType) && data.fileSizeBytes <= 26214400)
+        ) &&
+        (!('durationMillis' in data) || (data.durationMillis is int && data.durationMillis >= 1 && data.durationMillis <= 1800000)) &&
+        data.status is string &&
+        isValidSubmissionStatus(data.status) &&
+        (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 500)) &&
+        (!('reviewFeedback' in data) || (data.reviewFeedback is string && data.reviewFeedback.size() <= 500)) &&
+        (!('reviewedBy' in data) || (data.reviewedBy is string && isValidId(data.reviewedBy))) &&
+        (!('reviewedAt' in data) || isValidTimestamp(data.reviewedAt)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function hasValidCertificateKeys(data) {
+      return data.keys().hasAll([
+        'userId',
+        'competitionId',
+        'title',
+        'competitionTitle',
+        'category',
+        'badgeLabel',
+        'verificationCode',
+        'certificateRef',
+        'issuedBy',
+        'revoked',
+        'issuedAt',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId',
+        'competitionId',
+        'submissionId',
+        'recipientName',
+        'title',
+        'competitionTitle',
+        'category',
+        'badgeLabel',
+        'verificationCode',
+        'certificateRef',
+        'issuedBy',
+        'revoked',
+        'issuedAt',
+        'createdAt',
+        'updatedAt'
+      ]);
+    }
+
+    function isValidCertificate(data) {
+      return data.userId is string &&
+        isValidId(data.userId) &&
+        data.competitionId is string &&
+        isValidId(data.competitionId) &&
+        (!('submissionId' in data) || (data.submissionId is string && isValidId(data.submissionId))) &&
+        (!('recipientName' in data) || (data.recipientName is string && data.recipientName.size() >= 1 && data.recipientName.size() <= 80)) &&
+        data.title is string &&
+        data.title.size() >= 2 &&
+        data.title.size() <= 140 &&
+        data.competitionTitle is string &&
+        data.competitionTitle.size() >= 1 &&
+        data.competitionTitle.size() <= 140 &&
+        data.category is string &&
+        isValidDiscipline(data.category) &&
+        data.badgeLabel is string &&
+        data.badgeLabel.size() >= 2 &&
+        data.badgeLabel.size() <= 60 &&
+        data.verificationCode is string &&
+        data.verificationCode.size() >= 4 &&
+        data.verificationCode.size() <= 64 &&
+        data.verificationCode.matches('^[A-Z0-9\\-]+$') &&
+        data.certificateRef is string &&
+        data.certificateRef.size() >= 4 &&
+        data.certificateRef.size() <= 1024 &&
+        data.certificateRef.matches('^(https://|certificates/|firestore://).*$') &&
+        data.issuedBy is string &&
+        isValidId(data.issuedBy) &&
+        data.revoked is bool &&
+        isValidTimestamp(data.issuedAt) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function hasValidAdminAuditLogKeys(data) {
+      return data.keys().hasAll([
+        'adminUid',
+        'actionType',
+        'targetCollection',
+        'targetDocumentId',
+        'summary',
+        'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'adminUid',
+        'actionType',
+        'targetCollection',
+        'targetDocumentId',
+        'targetUserId',
+        'summary',
+        'createdAt'
+      ]);
+    }
+
+    function isValidAdminAuditLog(data) {
+      return data.adminUid is string &&
+        isValidId(data.adminUid) &&
+        data.actionType is string &&
+        isValidAuditActionType(data.actionType) &&
+        data.targetCollection is string &&
+        isValidAuditCollection(data.targetCollection) &&
+        data.targetDocumentId is string &&
+        isValidId(data.targetDocumentId) &&
+        (!('targetUserId' in data) || (data.targetUserId is string && isValidId(data.targetUserId))) &&
+        data.summary is string &&
+        data.summary.size() >= 3 &&
+        data.summary.size() <= 400 &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function hasValidWinnerKeys(data) {
+      return data.keys().hasAll([
+        'competitionId',
+        'userId',
+        'creatorName',
+        'creatorHandle',
+        'title',
+        'category',
+        'placement',
+        'seasonLabel',
+        'summary',
+        'bannerPreset',
+        'applauseCount',
+        'published',
+        'declaredBy',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'competitionId',
+        'competitionTitle',
+        'submissionId',
+        'userId',
+        'creatorName',
+        'creatorHandle',
+        'city',
+        'title',
+        'category',
+        'placement',
+        'rank',
+        'seasonLabel',
+        'summary',
+        'judgeCitation',
+        'juryScore',
+        'membershipTier',
+        'bannerPreset',
+        'imageUrl',
+        'applauseCount',
+        'published',
+        'declaredBy',
+        'createdAt',
+        'updatedAt'
+      ]);
+    }
+
+    function isValidWinner(data) {
+      return data.competitionId is string &&
+        isValidId(data.competitionId) &&
+        (!('competitionTitle' in data) || (data.competitionTitle is string && data.competitionTitle.size() >= 1 && data.competitionTitle.size() <= 140)) &&
+        (!('submissionId' in data) || (data.submissionId is string && isValidId(data.submissionId))) &&
+        data.userId is string &&
+        isValidId(data.userId) &&
+        data.creatorName is string &&
+        data.creatorName.size() >= 1 &&
+        data.creatorName.size() <= 80 &&
+        data.creatorHandle is string &&
+        data.creatorHandle.size() >= 2 &&
+        data.creatorHandle.size() <= 40 &&
+        (!('city' in data) || (data.city is string && data.city.size() <= 120)) &&
+        data.title is string &&
+        data.title.size() >= 2 &&
+        data.title.size() <= 120 &&
+        data.category is string &&
+        isValidDiscipline(data.category) &&
+        data.placement is string &&
+        data.placement.size() >= 1 &&
+        data.placement.size() <= 60 &&
+        (!('rank' in data) || (data.rank is int && data.rank >= 1 && data.rank <= 100)) &&
+        data.seasonLabel is string &&
+        data.seasonLabel.size() >= 1 &&
+        data.seasonLabel.size() <= 40 &&
+        data.summary is string &&
+        data.summary.size() <= 600 &&
+        (!('judgeCitation' in data) || (data.judgeCitation is string && data.judgeCitation.size() <= 600)) &&
+        (!('juryScore' in data) || (data.juryScore is number && data.juryScore >= 0 && data.juryScore <= 1000000)) &&
+        (!('membershipTier' in data) || (data.membershipTier is string && isValidMembershipTierValue(data.membershipTier))) &&
+        data.bannerPreset is string &&
+        isValidDiscipline(data.bannerPreset) &&
+        isOptionalHttpsUrl(data, 'imageUrl') &&
+        data.applauseCount is int &&
+        data.applauseCount >= 0 &&
+        data.applauseCount <= 10000000 &&
+        data.published is bool &&
+        data.declaredBy is string &&
+        isValidId(data.declaredBy) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function hasValidLeaderboardKeys(data) {
+      return data.keys().hasAll([
+        'userId',
+        'creatorName',
+        'creatorHandle',
+        'category',
+        'score',
+        'competitionsWon',
+        'seasonLabel',
+        'publicVisible',
+        'updatedBy',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId',
+        'creatorName',
+        'creatorHandle',
+        'city',
+        'category',
+        'score',
+        'competitionsEntered',
+        'competitionsWon',
+        'certificatesCount',
+        'signatureWorkTitle',
+        'membershipTier',
+        'seasonLabel',
+        'publicVisible',
+        'updatedBy',
+        'createdAt',
+        'updatedAt'
+      ]);
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.userId is string &&
+        isValidId(data.userId) &&
+        data.creatorName is string &&
+        data.creatorName.size() >= 1 &&
+        data.creatorName.size() <= 80 &&
+        data.creatorHandle is string &&
+        data.creatorHandle.size() >= 2 &&
+        data.creatorHandle.size() <= 40 &&
+        (!('city' in data) || (data.city is string && data.city.size() <= 120)) &&
+        data.category is string &&
+        isValidDiscipline(data.category) &&
+        data.score is number &&
+        data.score >= 0 &&
+        data.score <= 1000000 &&
+        (!('competitionsEntered' in data) || (data.competitionsEntered is int && data.competitionsEntered >= 0 && data.competitionsEntered <= 10000)) &&
+        data.competitionsWon is int &&
+        data.competitionsWon >= 0 &&
+        data.competitionsWon <= 10000 &&
+        (!('certificatesCount' in data) || (data.certificatesCount is int && data.certificatesCount >= 0 && data.certificatesCount <= 10000)) &&
+        (!('signatureWorkTitle' in data) || (data.signatureWorkTitle is string && data.signatureWorkTitle.size() <= 140)) &&
+        (!('membershipTier' in data) || (data.membershipTier is string && isValidMembershipTierValue(data.membershipTier))) &&
+        data.seasonLabel is string &&
+        data.seasonLabel.size() >= 1 &&
+        data.seasonLabel.size() <= 40 &&
+        data.publicVisible is bool &&
+        data.updatedBy is string &&
+        isValidId(data.updatedBy) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function hasValidNotificationKeys(data) {
+      return data.keys().hasAll([
+        'userId',
+        'type',
+        'title',
+        'message',
+        'unread',
+        'opensWinnersGallery',
+        'opensPremiumScreen',
+        'opensExploreScreen',
+        'deliveryChannel',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId',
+        'type',
+        'title',
+        'message',
+        'unread',
+        'targetCompetitionId',
+        'targetCategory',
+        'opensWinnersGallery',
+        'opensProfileTab',
+        'opensPremiumScreen',
+        'opensExploreScreen',
+        'deliveryChannel',
+        'createdAt',
+        'updatedAt'
+      ]);
+    }
+
+    function isValidNotification(data) {
+      return data.userId is string &&
+        isValidId(data.userId) &&
+        data.type is string &&
+        isValidNotificationType(data.type) &&
+        data.title is string &&
+        data.title.size() >= 1 &&
+        data.title.size() <= 140 &&
+        data.message is string &&
+        data.message.size() >= 1 &&
+        data.message.size() <= 600 &&
+        data.unread is bool &&
+        (!('targetCompetitionId' in data) || (data.targetCompetitionId is string && isValidId(data.targetCompetitionId))) &&
+        (!('targetCategory' in data) || (data.targetCategory is string && isValidDiscipline(data.targetCategory))) &&
+        data.opensWinnersGallery is bool &&
+        (!('opensProfileTab' in data) || (data.opensProfileTab is int && data.opensProfileTab >= 0 && data.opensProfileTab <= 3)) &&
+        data.opensPremiumScreen is bool &&
+        data.opensExploreScreen is bool &&
+        data.deliveryChannel is string &&
+        data.deliveryChannel in ['FIRESTORE_IN_APP', 'FCM_PUSH'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function hasValidArtworkKeys(data) {
+      return data.keys().hasAll([
+        'userId',
+        'artistName',
+        'artistHandle',
+        'title',
+        'category',
+        'bannerPreset',
+        'likeCount',
+        'featured',
+        'trending',
+        'published',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId',
+        'submissionId',
+        'artistName',
+        'artistHandle',
+        'artistTier',
+        'title',
+        'description',
+        'competitionTitle',
+        'category',
+        'bannerPreset',
+        'imageUrl',
+        'likeCount',
+        'featured',
+        'trending',
+        'published',
+        'createdAt',
+        'updatedAt'
+      ]);
+    }
+
+    function isValidArtwork(data) {
+      return data.userId is string &&
+        isValidId(data.userId) &&
+        (!('submissionId' in data) || (data.submissionId is string && isValidId(data.submissionId))) &&
+        data.artistName is string &&
+        data.artistName.size() >= 1 &&
+        data.artistName.size() <= 80 &&
+        data.artistHandle is string &&
+        data.artistHandle.size() >= 2 &&
+        data.artistHandle.size() <= 40 &&
+        (!('artistTier' in data) || (data.artistTier is string && isValidMembershipTierValue(data.artistTier))) &&
+        data.title is string &&
+        data.title.size() >= 2 &&
+        data.title.size() <= 120 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 600)) &&
+        (!('competitionTitle' in data) || (data.competitionTitle is string && data.competitionTitle.size() <= 140)) &&
+        data.category is string &&
+        isValidDiscipline(data.category) &&
+        data.bannerPreset is string &&
+        isValidDiscipline(data.bannerPreset) &&
+        isOptionalHttpsUrl(data, 'imageUrl') &&
+        data.likeCount is int &&
+        data.likeCount >= 0 &&
+        data.likeCount <= 10000000 &&
+        data.featured is bool &&
+        data.trending is bool &&
+        data.published is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // =========================================================================
+    // 1. /users/{userId} — Owner-Only Private Creator Profile (PII Protected)
+    // =========================================================================
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        incoming().keys().hasAll([
+          'userId',
+          'displayName',
+          'handle',
+          'bio',
+          'city',
+          'primaryDiscipline',
+          'profileBannerTagline',
+          'creativeInterests',
+          'authProvider',
+          'createdAt',
+          'updatedAt',
+          'lastLoginAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId',
+          'displayName',
+          'handle',
+          'email',
+          'photoUrl',
+          'bio',
+          'city',
+          'primaryDiscipline',
+          'profileBannerTagline',
+          'creativeInterests',
+          'selectedProfileTheme',
+          'notificationPreferences',
+          'authProvider',
+          'createdAt',
+          'updatedAt',
+          'lastLoginAt'
+        ]) &&
+        isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        incoming().keys().hasAll([
+          'userId',
+          'displayName',
+          'handle',
+          'bio',
+          'city',
+          'primaryDiscipline',
+          'profileBannerTagline',
+          'creativeInterests',
+          'authProvider',
+          'createdAt',
+          'updatedAt',
+          'lastLoginAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId',
+          'displayName',
+          'handle',
+          'email',
+          'photoUrl',
+          'bio',
+          'city',
+          'primaryDiscipline',
+          'profileBannerTagline',
+          'creativeInterests',
+          'selectedProfileTheme',
+          'notificationPreferences',
+          'authProvider',
+          'createdAt',
+          'updatedAt',
+          'lastLoginAt'
+        ]) &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().authProvider == existing().authProvider &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          // Action 1: Sign-in metadata refresh
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName',
+            'email',
+            'photoUrl',
+            'updatedAt',
+            'lastLoginAt'
+          ]) ||
+          // Action 2: Creator Studio permitted profile fields edit
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName',
+            'handle',
+            'bio',
+            'city',
+            'primaryDiscipline',
+            'profileBannerTagline',
+            'creativeInterests',
+            'selectedProfileTheme',
+            'photoUrl',
+            'updatedAt'
+          ]) ||
+          // Action 3: Notification preferences update
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'notificationPreferences',
+            'updatedAt'
+          ]) ||
+          // Action 4: Profile theme customization (exclusive themes strictly verified against /memberships/{uid})
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'selectedProfileTheme',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isSignedIn() && isValidId(userId) && isOwner(userId);
+
+      // Owner-only FCM device tokens for push notification delivery & rotation cleanup
+      match /fcmTokens/{tokenId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(tokenId) && isOwner(userId);
+        allow list: if isSignedIn() && isValidId(userId) && isOwner(userId);
+
+        allow create: if isSignedIn() &&
+          isValidId(userId) &&
+          isValidId(tokenId) &&
+          isOwner(userId) &&
+          hasValidFcmTokenKeys(incoming()) &&
+          isValidFcmToken(incoming(), userId);
+
+        allow update: if isSignedIn() &&
+          isValidId(userId) &&
+          isValidId(tokenId) &&
+          isOwner(userId) &&
+          hasValidFcmTokenKeys(incoming()) &&
+          isValidFcmToken(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt;
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(tokenId) && isOwner(userId);
+      }
+    }
+
+    // =========================================================================
+    // 2. /competitions/{competitionId} — Admin-Managed Free Competitions
+    // =========================================================================
+    match /competitions/{competitionId} {
+      // Published competitions readable by signed-in users; drafts readable by admins only.
+      // Placing existing().published == true before || isAdmin() avoids extra reads on user queries.
+      allow get: if isSignedIn() &&
+        isValidId(competitionId) &&
+        (existing().published == true || isAdmin());
+
+      allow list: if isSignedIn() &&
+        (existing().published == true || isAdmin());
+
+      allow create: if isAdmin() &&
+        isValidId(competitionId) &&
+        hasValidCompetitionKeys(incoming()) &&
+        isValidCompetition(incoming()) &&
+        incoming().createdBy == request.auth.uid;
+
+      allow update: if isAdmin() &&
+        isValidId(competitionId) &&
+        hasValidCompetitionKeys(incoming()) &&
+        isValidCompetition(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt;
+
+      allow delete: if isAdmin() && isValidId(competitionId);
+    }
+
+    // =========================================================================
+    // 3. /registrations/{registrationId} — Self-Only Competition Registrations
+    //    Deterministic ID: {competitionId}_{userId}
+    // =========================================================================
+    match /registrations/{registrationId} {
+      allow get: if isSignedIn() &&
+        isValidId(registrationId) &&
+        (existing().userId == request.auth.uid || isAdmin());
+
+      allow list: if isSignedIn() &&
+        (existing().userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+        isValidId(registrationId) &&
+        hasValidRegistrationKeys(incoming()) &&
+        isValidRegistration(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        registrationId == incoming().competitionId + '_' + request.auth.uid &&
+        incoming().rulesAccepted == true &&
+        incoming().status == 'CONFIRMED' &&
+        exists(/databases/$(database)/documents/competitions/$(incoming().competitionId)) &&
+        get(/databases/$(database)/documents/competitions/$(incoming().competitionId)).data.published == true &&
+        get(/databases/$(database)/documents/competitions/$(incoming().competitionId)).data.status == 'REGISTRATION_OPEN' &&
+        get(/databases/$(database)/documents/competitions/$(incoming().competitionId)).data.availableSlots > 0;
+
+      // Only verified admins can mutate registration status after creation.
+      allow update: if isAdmin() &&
+        isValidId(registrationId) &&
+        hasValidRegistrationKeys(incoming()) &&
+        isValidRegistration(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().competitionId == existing().competitionId &&
+        incoming().createdAt == existing().createdAt;
+
+      allow delete: if isSignedIn() &&
+        isValidId(registrationId) &&
+        (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // =========================================================================
+    // 4. /submissions/{submissionId} — Own-Registration Entries; Admin Review Only
+    //    Deterministic ID: {competitionId}_{userId}
+    // =========================================================================
+    match /submissions/{submissionId} {
+      allow get: if isSignedIn() &&
+        isValidId(submissionId) &&
+        (existing().userId == request.auth.uid || isAdmin());
+
+      allow list: if isSignedIn() &&
+        (existing().userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+        isValidId(submissionId) &&
+        hasValidSubmissionKeys(incoming()) &&
+        isValidSubmission(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        submissionId == incoming().competitionId + '_' + request.auth.uid &&
+        incoming().registrationId == submissionId &&
+        incoming().status == 'PENDING_REVIEW' &&
+        !('reviewedBy' in incoming()) &&
+        !('reviewedAt' in incoming()) &&
+        !('rejectionReason' in incoming()) &&
+        !('reviewFeedback' in incoming()) &&
+        exists(/databases/$(database)/documents/competitions/$(incoming().competitionId)) &&
+        get(/databases/$(database)/documents/competitions/$(incoming().competitionId)).data.published == true &&
+        get(/databases/$(database)/documents/competitions/$(incoming().competitionId)).data.status in ['REGISTRATION_OPEN', 'SUBMISSION_OPEN'] &&
+        exists(/databases/$(database)/documents/registrations/$(incoming().registrationId)) &&
+        get(/databases/$(database)/documents/registrations/$(incoming().registrationId)).data.userId == request.auth.uid &&
+        get(/databases/$(database)/documents/registrations/$(incoming().registrationId)).data.competitionId == incoming().competitionId &&
+        get(/databases/$(database)/documents/registrations/$(incoming().registrationId)).data.status == 'CONFIRMED';
+
+      allow update: if isSignedIn() &&
+        isValidId(submissionId) &&
+        hasValidSubmissionKeys(incoming()) &&
+        isValidSubmission(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().competitionId == existing().competitionId &&
+        incoming().registrationId == existing().registrationId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          // Action 1: Verified admin review (approve, reject, or return to pending)
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'rejectionReason',
+              'reviewFeedback',
+              'reviewedBy',
+              'reviewedAt',
+              'updatedAt'
+            ]) &&
+            incoming().status in ['PENDING_REVIEW', 'APPROVED', 'REJECTED'] &&
+            ('reviewedBy' in incoming()) &&
+            incoming().reviewedBy == request.auth.uid &&
+            ('reviewedAt' in incoming()) &&
+            isValidTimestamp(incoming().reviewedAt)
+          ) ||
+          // Action 2: Creator may edit entry details ONLY while still PENDING_REVIEW (cannot self-approve)
+          (
+            existing().userId == request.auth.uid &&
+            existing().status == 'PENDING_REVIEW' &&
+            incoming().status == 'PENDING_REVIEW' &&
+            !('reviewedBy' in incoming()) &&
+            !('reviewedAt' in incoming()) &&
+            !('rejectionReason' in incoming()) &&
+            !('reviewFeedback' in incoming()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'entryTitle',
+              'creatorNotes',
+              'attachmentName',
+              'mediaUrl',
+              'storagePath',
+              'mimeType',
+              'fileSizeBytes',
+              'durationMillis',
+              'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isSignedIn() &&
+        isValidId(submissionId) &&
+        (
+          (existing().userId == request.auth.uid && existing().status == 'PENDING_REVIEW') ||
+          isAdmin()
+        );
+    }
+
+    // =========================================================================
+    // 5. /winners/{winnerId} — Admin-Declared Official Winners
+    // =========================================================================
+    match /winners/{winnerId} {
+      allow get: if isSignedIn() &&
+        isValidId(winnerId) &&
+        (existing().published == true || isAdmin());
+
+      allow list: if isSignedIn() &&
+        (existing().published == true || isAdmin());
+
+      allow create: if isAdmin() &&
+        isValidId(winnerId) &&
+        hasValidWinnerKeys(incoming()) &&
+        isValidWinner(incoming()) &&
+        incoming().declaredBy == request.auth.uid &&
+        exists(/databases/$(database)/documents/competitions/$(incoming().competitionId));
+
+      allow update: if isAdmin() &&
+        isValidId(winnerId) &&
+        hasValidWinnerKeys(incoming()) &&
+        isValidWinner(incoming()) &&
+        incoming().competitionId == existing().competitionId &&
+        incoming().declaredBy == existing().declaredBy &&
+        incoming().createdAt == existing().createdAt;
+
+      allow delete: if isAdmin() && isValidId(winnerId);
+    }
+
+    // =========================================================================
+    // 6. /leaderboard/{entryId} — Tamper-Proof Performance Rankings
+    // =========================================================================
+    match /leaderboard/{entryId} {
+      allow get: if isSignedIn() &&
+        isValidId(entryId) &&
+        (existing().publicVisible == true || isAdmin());
+
+      allow list: if isSignedIn() &&
+        (existing().publicVisible == true || isAdmin());
+
+      allow create: if isAdmin() &&
+        isValidId(entryId) &&
+        hasValidLeaderboardKeys(incoming()) &&
+        isValidLeaderboardEntry(incoming()) &&
+        incoming().updatedBy == request.auth.uid;
+
+      allow update: if isAdmin() &&
+        isValidId(entryId) &&
+        hasValidLeaderboardKeys(incoming()) &&
+        isValidLeaderboardEntry(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().createdAt == existing().createdAt;
+
+      allow delete: if isAdmin() && isValidId(entryId);
+    }
+
+    // =========================================================================
+    // 7. /notifications/{notificationId} — Recipient-Owned Notifications
+    // =========================================================================
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() &&
+        isValidId(notificationId) &&
+        (existing().userId == request.auth.uid || isAdmin());
+
+      allow list: if isSignedIn() &&
+        (existing().userId == request.auth.uid || isAdmin());
+
+      // Only verified admins or server-side Admin SDK may dispatch notifications.
+      allow create: if isAdmin() &&
+        isValidId(notificationId) &&
+        hasValidNotificationKeys(incoming()) &&
+        isValidNotification(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(notificationId) &&
+        hasValidNotificationKeys(incoming()) &&
+        isValidNotification(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          // Recipient may only toggle read/unread status
+          (
+            existing().userId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['unread', 'updatedAt'])
+          ) ||
+          isAdmin()
+        );
+
+      allow delete: if isSignedIn() &&
+        isValidId(notificationId) &&
+        (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // =========================================================================
+    // 8. /artworks/{artworkId} & /artworks/{artworkId}/likes/{likerUid}
+    //    Community Artworks with Atomic Single-Like Enforcement
+    // =========================================================================
+    match /artworks/{artworkId} {
+      allow get: if isSignedIn() &&
+        isValidId(artworkId) &&
+        (existing().published == true || existing().userId == request.auth.uid || isAdmin());
+
+      allow list: if isSignedIn() &&
+        (existing().published == true || existing().userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+        isValidId(artworkId) &&
+        hasValidArtworkKeys(incoming()) &&
+        isValidArtwork(incoming()) &&
+        (
+          isAdmin() ||
+          (
+            incoming().userId == request.auth.uid &&
+            incoming().likeCount == 0 &&
+            incoming().featured == false &&
+            incoming().trending == false &&
+            ('submissionId' in incoming()) &&
+            isValidId(incoming().submissionId) &&
+            exists(/databases/$(database)/documents/submissions/$(incoming().submissionId)) &&
+            get(/databases/$(database)/documents/submissions/$(incoming().submissionId)).data.userId == request.auth.uid &&
+            get(/databases/$(database)/documents/submissions/$(incoming().submissionId)).data.status == 'APPROVED'
+          )
+        );
+
+      allow update: if isSignedIn() &&
+        isValidId(artworkId) &&
+        hasValidArtworkKeys(incoming()) &&
+        isValidArtwork(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          // Action 1: Verified admin curation (featured, trending, published, edits)
+          isAdmin() ||
+          // Action 2: Atomic single-like increment (+1) paired with /likes/{uid} receipt
+          (
+            existing().published == true &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['likeCount', 'updatedAt']) &&
+            incoming().likeCount == existing().likeCount + 1 &&
+            !exists(/databases/$(database)/documents/artworks/$(artworkId)/likes/$(request.auth.uid)) &&
+            existsAfter(/databases/$(database)/documents/artworks/$(artworkId)/likes/$(request.auth.uid))
+          )
+        );
+
+      allow delete: if isSignedIn() &&
+        isValidId(artworkId) &&
+        (existing().userId == request.auth.uid || isAdmin());
+
+      match /likes/{likerUid} {
+        allow get: if isSignedIn() &&
+          isValidId(artworkId) &&
+          isValidId(likerUid) &&
+          request.auth.uid == likerUid;
+
+        allow list: if false;
+
+        allow create: if isSignedIn() &&
+          isValidId(artworkId) &&
+          isValidId(likerUid) &&
+          likerUid == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'artworkId', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'artworkId', 'createdAt']) &&
+          incoming().userId == request.auth.uid &&
+          incoming().artworkId == artworkId &&
+          isValidTimestamp(incoming().createdAt) &&
+          exists(/databases/$(database)/documents/artworks/$(artworkId)) &&
+          get(/databases/$(database)/documents/artworks/$(artworkId)).data.published == true &&
+          getAfter(/databases/$(database)/documents/artworks/$(artworkId)).data.likeCount ==
+            get(/databases/$(database)/documents/artworks/$(artworkId)).data.likeCount + 1;
+
+        allow update, delete: if false;
+      }
+    }
+
+    // =========================================================================
+    // 9. /memberships/{userId} — Server-Verified Premium Entitlements Only
+    //    Client writes completely blocked (never allow self-granting Premium)
+    // =========================================================================
+    match /memberships/{userId} {
+      allow get: if isSignedIn() &&
+        isValidId(userId) &&
+        (isOwner(userId) || isAdmin());
+
+      allow list: if isAdmin();
+
+      // Strictly written by trusted backend (Admin SDK / Cloud Functions) after
+      // server-side Google Play Billing receipt verification.
+      allow create, update, delete: if false;
+
+      // Read-only server-written billing & renewal history for the owning user
+      match /history/{historyId} {
+        allow get: if isSignedIn() &&
+          isValidId(userId) &&
+          isValidId(historyId) &&
+          (isOwner(userId) || isAdmin());
+
+        allow list: if isSignedIn() &&
+          isValidId(userId) &&
+          (isOwner(userId) || isAdmin());
+
+        allow create, update, delete: if false;
+      }
+    }
+
+    // =========================================================================
+    // 10. /admins/{adminId} — Server-Managed Admin Role Markers
+    // =========================================================================
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && request.auth.uid == adminId;
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
+    // =========================================================================
+    // 11. /certificates/{certificateId} — Verified Achievement Certificates
+    //     Users can view ONLY their own certificates; only verified admins write.
+    // =========================================================================
+    match /certificates/{certificateId} {
+      allow get: if isSignedIn() &&
+        isValidId(certificateId) &&
+        (existing().userId == request.auth.uid || isAdmin());
+
+      allow list: if isSignedIn() &&
+        (existing().userId == request.auth.uid || isAdmin());
+
+      allow create: if isAdmin() &&
+        isValidId(certificateId) &&
+        hasValidCertificateKeys(incoming()) &&
+        isValidCertificate(incoming()) &&
+        incoming().issuedBy == request.auth.uid;
+
+      allow update: if isAdmin() &&
+        isValidId(certificateId) &&
+        hasValidCertificateKeys(incoming()) &&
+        isValidCertificate(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().competitionId == existing().competitionId &&
+        incoming().issuedBy == existing().issuedBy &&
+        incoming().issuedAt == existing().issuedAt &&
+        incoming().createdAt == existing().createdAt;
+
+      allow delete: if isAdmin() && isValidId(certificateId);
+    }
+
+    // =========================================================================
+    // 12. /adminAuditLogs/{logId} — Immutable Admin Action Audit Trail
+    //     Verified admins can append and read; updates and deletes are blocked.
+    // =========================================================================
+    match /adminAuditLogs/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+        isValidId(logId) &&
+        hasValidAdminAuditLogKeys(incoming()) &&
+        isValidAdminAuditLog(incoming()) &&
+        incoming().adminUid == request.auth.uid;
+
+      allow update, delete: if false;
+    }
+  }
+}

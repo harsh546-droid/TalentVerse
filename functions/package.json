@@ -1,0 +1,22 @@
+{
+  "name": "talentverse-functions",
+  "description": "Trusted server-side Cloud Functions v2 for TalentVerse (Admin verification, atomic slots, leaderboard, winner declaration, Play Billing verification, scheduled reminders, and FCM push dispatch).",
+  "engines": {
+    "node": "20"
+  },
+  "main": "lib/index.js",
+  "scripts": {
+    "build": "tsc",
+    "build:watch": "tsc --watch",
+    "serve": "npm run build && firebase emulators:start --only functions",
+    "deploy": "firebase deploy --only functions"
+  },
+  "dependencies": {
+    "firebase-admin": "^12.7.0",
+    "firebase-functions": "^6.1.1"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3"
+  },
+  "private": true
+}

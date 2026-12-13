@@ -1,0 +1,1288 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated TalentVerse creator profile keyed by Firebase Auth UID. Stored privately per user so PII such as email is never exposed to other users. Admin roles and Premium entitlements are never stored as client-writable fields here.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Immutable Firebase Auth UID matching the document ID and request.auth.uid."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Creator display name (1 to 80 characters)."
+        },
+        "handle": {
+          "type": "string",
+          "description": "Creator handle prefixed with @ (2 to 40 characters)."
+        },
+        "email": {
+          "type": "string",
+          "description": "Optional Google account email address (PII, owner-only readable; omitted when unavailable)."
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional Google profile photo URL (omitted when unavailable)."
+        },
+        "bio": {
+          "type": "string",
+          "description": "Creator studio bio (0 to 500 characters)."
+        },
+        "city": {
+          "type": "string",
+          "description": "Creator city or location label (0 to 120 characters)."
+        },
+        "primaryDiscipline": {
+          "type": "string",
+          "description": "Primary competition discipline.",
+          "enum": ["DRAWING", "SINGING", "STORYTELLING", "VOICEOVER"]
+        },
+        "profileBannerTagline": {
+          "type": "string",
+          "description": "Short creative tagline shown on profile (0 to 160 characters)."
+        },
+        "creativeInterests": {
+          "type": "array",
+          "description": "Bounded list of up to 15 creative interest tags."
+        },
+        "selectedProfileTheme": {
+          "type": "string",
+          "description": "Selected profile theme preset. Exclusive themes require server-verified active Premium in /memberships/{userId}.",
+          "enum": ["CLASSIC_STUDIO", "MIDNIGHT_AURORA", "ROYAL_AMBER", "EMERALD_ATELIER", "CRIMSON_STAGE"]
+        },
+        "notificationPreferences": {
+          "type": "object",
+          "description": "Optional user notification channel preferences (6 boolean flags)."
+        },
+        "authProvider": {
+          "type": "string",
+          "description": "Immutable authentication provider identifier.",
+          "enum": ["google.com"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable creation timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp written via FieldValue.serverTimestamp()."
+        },
+        "lastLoginAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Most recent sign-in timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "handle",
+        "bio",
+        "city",
+        "primaryDiscipline",
+        "profileBannerTagline",
+        "creativeInterests",
+        "authProvider",
+        "createdAt",
+        "updatedAt",
+        "lastLoginAt"
+      ]
+    },
+    "Competition": {
+      "title": "Competition",
+      "description": "Free creative competition managed exclusively by verified admins. Published competitions are readable by authenticated users; drafts are visible only to admins.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Competition title (3 to 120 characters)."
+        },
+        "subtitle": {
+          "type": "string",
+          "description": "Short competition subtitle (0 to 180 characters)."
+        },
+        "category": {
+          "type": "string",
+          "description": "Creative discipline.",
+          "enum": ["DRAWING", "SINGING", "STORYTELLING", "VOICEOVER"]
+        },
+        "description": {
+          "type": "string",
+          "description": "Full competition description (10 to 3000 characters)."
+        },
+        "topic": {
+          "type": "string",
+          "description": "Competition creative theme or prompt topic (2 to 200 characters)."
+        },
+        "totalSlots": {
+          "type": "integer",
+          "description": "Maximum participant capacity (1 to 100000)."
+        },
+        "availableSlots": {
+          "type": "integer",
+          "description": "Remaining available slots (0 to totalSlots)."
+        },
+        "registrationDeadline": {
+          "type": "string",
+          "description": "Human-readable registration deadline label."
+        },
+        "submissionDeadline": {
+          "type": "string",
+          "description": "Human-readable submission deadline label."
+        },
+        "registrationDeadlineAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional structured Firestore timestamp for registration deadline."
+        },
+        "submissionDeadlineAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional structured Firestore timestamp for submission deadline."
+        },
+        "rules": {
+          "type": "array",
+          "description": "Bounded list of up to 25 competition rules."
+        },
+        "eligibility": {
+          "type": "array",
+          "description": "Bounded list of up to 15 eligibility criteria."
+        },
+        "recognitionHighlight": {
+          "type": "string",
+          "description": "Primary non-monetary recognition highlight (certificates, gallery feature)."
+        },
+        "recognitionHighlights": {
+          "type": "array",
+          "description": "Bounded list of up to 10 recognition details."
+        },
+        "status": {
+          "type": "string",
+          "description": "Competition lifecycle status.",
+          "enum": [
+            "UPCOMING",
+            "REGISTRATION_OPEN",
+            "SLOTS_FULL",
+            "REGISTRATION_CLOSED",
+            "SUBMISSION_OPEN",
+            "SUBMISSION_CLOSED",
+            "UNDER_EVALUATION",
+            "RESULTS_ANNOUNCED",
+            "COMPLETED"
+          ]
+        },
+        "bannerPreset": {
+          "type": "string",
+          "description": "Stable category banner fallback key.",
+          "enum": ["DRAWING", "SINGING", "STORYTELLING", "VOICEOVER"]
+        },
+        "bannerImageUrl": {
+          "type": "string",
+          "description": "Optional HTTPS banner image URL (omitted when using preset)."
+        },
+        "featured": {
+          "type": "boolean",
+          "description": "Whether competition appears in Home Featured carousel."
+        },
+        "published": {
+          "type": "boolean",
+          "description": "Whether competition is publicly visible to signed-in users (false = draft)."
+        },
+        "hostName": {
+          "type": "string",
+          "description": "Organizing board or host label."
+        },
+        "tags": {
+          "type": "array",
+          "description": "Bounded list of up to 10 search tags."
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "Immutable UID of the verified admin who created the competition."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable creation timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "title",
+        "subtitle",
+        "category",
+        "description",
+        "topic",
+        "totalSlots",
+        "availableSlots",
+        "registrationDeadline",
+        "submissionDeadline",
+        "rules",
+        "eligibility",
+        "recognitionHighlight",
+        "recognitionHighlights",
+        "status",
+        "bannerPreset",
+        "featured",
+        "published",
+        "hostName",
+        "tags",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Registration": {
+      "title": "Registration",
+      "description": "Free competition registration owned by a single user. Document ID is deterministically `{competitionId}_{userId}` to enforce uniqueness per competition.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Immutable Firebase Auth UID of the registered participant."
+        },
+        "competitionId": {
+          "type": "string",
+          "description": "Immutable ID of the competition in /competitions/{competitionId}."
+        },
+        "competitionName": {
+          "type": "string",
+          "description": "Snapshot of the competition title at registration."
+        },
+        "competitionCategory": {
+          "type": "string",
+          "description": "Competition discipline.",
+          "enum": ["DRAWING", "SINGING", "STORYTELLING", "VOICEOVER"]
+        },
+        "competitionTopic": {
+          "type": "string",
+          "description": "Competition topic snapshot."
+        },
+        "participantName": {
+          "type": "string",
+          "description": "Participant display name (2 to 80 characters)."
+        },
+        "emailAddress": {
+          "type": "string",
+          "description": "Participant contact email (PII; owner and admin readable only)."
+        },
+        "phoneNumber": {
+          "type": "string",
+          "description": "Participant contact phone number (PII; owner and admin readable only)."
+        },
+        "submissionDeadline": {
+          "type": "string",
+          "description": "Submission deadline label snapshot."
+        },
+        "status": {
+          "type": "string",
+          "description": "Registration status.",
+          "enum": ["CONFIRMED", "CANCELLED"]
+        },
+        "rulesAccepted": {
+          "type": "boolean",
+          "description": "Must be true at registration."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable registration timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "competitionId",
+        "competitionName",
+        "competitionCategory",
+        "competitionTopic",
+        "participantName",
+        "emailAddress",
+        "phoneNumber",
+        "submissionDeadline",
+        "status",
+        "rulesAccepted",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Submission": {
+      "title": "Submission",
+      "description": "Creative entry submitted by a registered participant. Document ID is `{competitionId}_{userId}`. Users can only create PENDING_REVIEW entries for their own confirmed registrations; only verified admins can approve or reject.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Immutable Firebase Auth UID of the submitting creator."
+        },
+        "competitionId": {
+          "type": "string",
+          "description": "Immutable competition ID."
+        },
+        "registrationId": {
+          "type": "string",
+          "description": "Immutable registration document ID (`{competitionId}_{userId}`)."
+        },
+        "competitionTitle": {
+          "type": "string",
+          "description": "Competition title snapshot."
+        },
+        "competitionTopic": {
+          "type": "string",
+          "description": "Competition topic snapshot."
+        },
+        "category": {
+          "type": "string",
+          "description": "Competition discipline.",
+          "enum": ["DRAWING", "SINGING", "STORYTELLING", "VOICEOVER"]
+        },
+        "entryTitle": {
+          "type": "string",
+          "description": "Artwork or audio submission title (2 to 120 characters)."
+        },
+        "creatorNotes": {
+          "type": "string",
+          "description": "Creator description or notes (0 to 2000 characters)."
+        },
+        "attachmentName": {
+          "type": "string",
+          "description": "Original uploaded file name."
+        },
+        "mediaUrl": {
+          "type": "string",
+          "description": "Uploaded file download URL from Firebase Storage (private access guarded by Storage rules)."
+        },
+        "storagePath": {
+          "type": "string",
+          "description": "Optional Firebase Storage object path formatted as submissions/{userId}/{competitionId}/{submissionId}/{fileName}."
+        },
+        "mimeType": {
+          "type": "string",
+          "description": "Validated MIME type (Drawing: image/jpeg, image/jpg, image/png; Audio: audio/mpeg, audio/mp3, audio/wav, audio/x-wav, audio/wave, audio/vnd.wave)."
+        },
+        "fileSizeBytes": {
+          "type": "integer",
+          "description": "Validated file size in bytes (Drawing max 15728640 / 15 MB; Audio max 26214400 / 25 MB)."
+        },
+        "durationMillis": {
+          "type": "integer",
+          "description": "Optional audio duration in milliseconds for audio categories."
+        },
+        "status": {
+          "type": "string",
+          "description": "Review status. Owners must create as PENDING_REVIEW; only verified admins may transition to APPROVED or REJECTED.",
+          "enum": ["PENDING_REVIEW", "APPROVED", "REJECTED"]
+        },
+        "rejectionReason": {
+          "type": "string",
+          "description": "Optional admin review feedback when status is REJECTED."
+        },
+        "reviewFeedback": {
+          "type": "string",
+          "description": "Optional admin review feedback recorded on approval or rejection."
+        },
+        "reviewedBy": {
+          "type": "string",
+          "description": "Optional UID of the verified admin who reviewed the submission."
+        },
+        "reviewedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional review timestamp written via FieldValue.serverTimestamp()."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable submission timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "competitionId",
+        "registrationId",
+        "competitionTitle",
+        "competitionTopic",
+        "category",
+        "entryTitle",
+        "creatorNotes",
+        "attachmentName",
+        "mediaUrl",
+        "mimeType",
+        "fileSizeBytes",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Winner": {
+      "title": "Winner",
+      "description": "Official competition winner record declared exclusively by verified admins.",
+      "type": "object",
+      "properties": {
+        "competitionId": {
+          "type": "string",
+          "description": "Immutable ID of the referenced competition."
+        },
+        "competitionTitle": {
+          "type": "string",
+          "description": "Optional human-readable title of the competition."
+        },
+        "submissionId": {
+          "type": "string",
+          "description": "Optional ID of the winning submission."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the winning creator."
+        },
+        "creatorName": {
+          "type": "string",
+          "description": "Public display name of the winning creator."
+        },
+        "creatorHandle": {
+          "type": "string",
+          "description": "Public @handle of the winning creator."
+        },
+        "city": {
+          "type": "string",
+          "description": "Optional public city or location label."
+        },
+        "title": {
+          "type": "string",
+          "description": "Winning entry title."
+        },
+        "category": {
+          "type": "string",
+          "description": "Competition discipline.",
+          "enum": ["DRAWING", "SINGING", "STORYTELLING", "VOICEOVER"]
+        },
+        "placement": {
+          "type": "string",
+          "description": "Award placement label (e.g., 1st Place, Grand Winner)."
+        },
+        "rank": {
+          "type": "integer",
+          "description": "Optional numeric placement rank (1 to 100)."
+        },
+        "seasonLabel": {
+          "type": "string",
+          "description": "Season label (e.g., Season 5)."
+        },
+        "summary": {
+          "type": "string",
+          "description": "Short jury citation or announcement summary."
+        },
+        "judgeCitation": {
+          "type": "string",
+          "description": "Optional detailed jury citation."
+        },
+        "juryScore": {
+          "type": "number",
+          "description": "Optional jury evaluation score."
+        },
+        "membershipTier": {
+          "type": "string",
+          "description": "Optional visual-only membership badge tier snapshot (never affects ranking).",
+          "enum": ["FREE", "PREMIUM"]
+        },
+        "bannerPreset": {
+          "type": "string",
+          "description": "Fallback category banner preset.",
+          "enum": ["DRAWING", "SINGING", "STORYTELLING", "VOICEOVER"]
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "Optional HTTPS image URL for the winning entry."
+        },
+        "applauseCount": {
+          "type": "integer",
+          "description": "Non-negative applause counter."
+        },
+        "published": {
+          "type": "boolean",
+          "description": "Controls visibility in Winners Gallery."
+        },
+        "declaredBy": {
+          "type": "string",
+          "description": "UID of the verified admin who declared the winner."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable winner declaration timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "competitionId",
+        "userId",
+        "creatorName",
+        "creatorHandle",
+        "title",
+        "category",
+        "placement",
+        "seasonLabel",
+        "summary",
+        "bannerPreset",
+        "applauseCount",
+        "published",
+        "declaredBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Performance-only leaderboard score record. Strictly writable by verified admins/backend only so users cannot manipulate rankings or scores. Premium membership never changes score.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the ranked creator."
+        },
+        "creatorName": {
+          "type": "string",
+          "description": "Public display name."
+        },
+        "creatorHandle": {
+          "type": "string",
+          "description": "Public @handle."
+        },
+        "city": {
+          "type": "string",
+          "description": "Optional creator city."
+        },
+        "category": {
+          "type": "string",
+          "description": "Discipline category.",
+          "enum": ["DRAWING", "SINGING", "STORYTELLING", "VOICEOVER"]
+        },
+        "score": {
+          "type": "number",
+          "description": "Verified competition performance score (0 to 1000000)."
+        },
+        "competitionsEntered": {
+          "type": "integer",
+          "description": "Optional number of competitions entered (0 to 10000)."
+        },
+        "competitionsWon": {
+          "type": "integer",
+          "description": "Number of verified wins (0 to 10000)."
+        },
+        "certificatesCount": {
+          "type": "integer",
+          "description": "Optional number of verified certificates earned (0 to 10000)."
+        },
+        "signatureWorkTitle": {
+          "type": "string",
+          "description": "Optional signature work title."
+        },
+        "membershipTier": {
+          "type": "string",
+          "description": "Optional visual-only membership badge tier (never affects score or rank).",
+          "enum": ["FREE", "PREMIUM"]
+        },
+        "seasonLabel": {
+          "type": "string",
+          "description": "Season label."
+        },
+        "publicVisible": {
+          "type": "boolean",
+          "description": "Whether entry is visible on the public leaderboard."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of the verified admin who recorded or updated the score."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable creation timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "creatorName",
+        "creatorHandle",
+        "category",
+        "score",
+        "competitionsWon",
+        "seasonLabel",
+        "publicVisible",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "User-scoped notification center document. Strictly readable and deletable by the owning user; users can only toggle unread state and cannot forge system/admin notifications.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Immutable Firebase Auth UID of the recipient."
+        },
+        "type": {
+          "type": "string",
+          "description": "Notification category type.",
+          "enum": [
+            "NEW_COMPETITION",
+            "REGISTRATION",
+            "SUBMISSION",
+            "SUBMISSION_REVIEW",
+            "DEADLINE",
+            "WINNER",
+            "CERTIFICATE",
+            "PREMIUM_MEMBERSHIP",
+            "PLATFORM_ANNOUNCEMENT",
+            "ANNOUNCEMENT"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "description": "Notification headline (1 to 140 characters)."
+        },
+        "message": {
+          "type": "string",
+          "description": "Notification body text (1 to 600 characters)."
+        },
+        "unread": {
+          "type": "boolean",
+          "description": "Read/unread state toggleable by the recipient."
+        },
+        "targetCompetitionId": {
+          "type": "string",
+          "description": "Optional deep-link competition ID."
+        },
+        "targetCategory": {
+          "type": "string",
+          "description": "Optional deep-link category.",
+          "enum": ["DRAWING", "SINGING", "STORYTELLING", "VOICEOVER"]
+        },
+        "opensWinnersGallery": {
+          "type": "boolean",
+          "description": "Deep-link flag for Winners Gallery."
+        },
+        "opensProfileTab": {
+          "type": "integer",
+          "description": "Optional deep-link Profile tab index (0 to 3)."
+        },
+        "opensPremiumScreen": {
+          "type": "boolean",
+          "description": "Deep-link flag for Premium screen."
+        },
+        "opensExploreScreen": {
+          "type": "boolean",
+          "description": "Deep-link flag for Explore screen."
+        },
+        "deliveryChannel": {
+          "type": "string",
+          "description": "Delivery channel indicator (e.g., FIRESTORE_IN_APP, FCM_PUSH)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable notification creation timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "type",
+        "title",
+        "message",
+        "unread",
+        "opensWinnersGallery",
+        "opensPremiumScreen",
+        "opensExploreScreen",
+        "deliveryChannel",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Artwork": {
+      "title": "Artwork",
+      "description": "Published community artwork showcased in the Home Activity Feed and Trending Gallery. Likes are enforced once per user via atomic batch writes with /artworks/{artworkId}/likes/{userId}.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Immutable Firebase Auth UID of the artwork creator."
+        },
+        "submissionId": {
+          "type": "string",
+          "description": "Optional source submission document ID."
+        },
+        "artistName": {
+          "type": "string",
+          "description": "Public artist display name."
+        },
+        "artistHandle": {
+          "type": "string",
+          "description": "Public artist @handle."
+        },
+        "artistTier": {
+          "type": "string",
+          "description": "Optional visual-only artist membership tier snapshot.",
+          "enum": ["FREE", "PREMIUM"]
+        },
+        "title": {
+          "type": "string",
+          "description": "Artwork title (2 to 120 characters)."
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional artwork description (up to 600 characters)."
+        },
+        "competitionTitle": {
+          "type": "string",
+          "description": "Optional associated competition title."
+        },
+        "category": {
+          "type": "string",
+          "description": "Discipline category.",
+          "enum": ["DRAWING", "SINGING", "STORYTELLING", "VOICEOVER"]
+        },
+        "bannerPreset": {
+          "type": "string",
+          "description": "Fallback category visual preset.",
+          "enum": ["DRAWING", "SINGING", "STORYTELLING", "VOICEOVER"]
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "Optional HTTPS image URL."
+        },
+        "likeCount": {
+          "type": "integer",
+          "description": "Non-negative total likes incremented atomically by +1 per unique user."
+        },
+        "featured": {
+          "type": "boolean",
+          "description": "Admin-curated featured spotlight flag."
+        },
+        "trending": {
+          "type": "boolean",
+          "description": "Admin/system trending flag."
+        },
+        "published": {
+          "type": "boolean",
+          "description": "Controls public visibility in the community feed."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable publication timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "artistName",
+        "artistHandle",
+        "title",
+        "category",
+        "bannerPreset",
+        "likeCount",
+        "featured",
+        "trending",
+        "published",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ArtworkLike": {
+      "title": "ArtworkLike",
+      "description": "Per-user single-like receipt under /artworks/{artworkId}/likes/{userId} preventing duplicate likes.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Immutable Firebase Auth UID matching the document ID."
+        },
+        "artworkId": {
+          "type": "string",
+          "description": "Immutable parent artwork document ID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Like timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "artworkId", "createdAt"]
+    },
+    "Membership": {
+      "title": "Membership",
+      "description": "Server-verified optional Premium membership entitlement keyed by Firebase Auth UID. Strictly read-only from client SDKs; only trusted server billing verification (Admin SDK / Cloud Functions) may write.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Immutable Firebase Auth UID matching the document ID."
+        },
+        "tier": {
+          "type": "string",
+          "description": "Verified membership tier.",
+          "enum": ["FREE", "PREMIUM"]
+        },
+        "status": {
+          "type": "string",
+          "description": "Subscription lifecycle status.",
+          "enum": ["INACTIVE", "ACTIVE", "EXPIRED", "CANCELLED"]
+        },
+        "planId": {
+          "type": "string",
+          "description": "Google Play Billing product/plan identifier."
+        },
+        "billingProvider": {
+          "type": "string",
+          "description": "Verified billing source.",
+          "enum": ["GOOGLE_PLAY_BILLING"]
+        },
+        "startedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server-verified subscription start timestamp."
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server-verified subscription expiry timestamp."
+        },
+        "currentPeriodEnd": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional subscription renewal/expiry timestamp."
+        },
+        "monthlyPriceInr": {
+          "type": "integer",
+          "description": "Optional verified plan price in INR (e.g., 29)."
+        },
+        "autoRenew": {
+          "type": "boolean",
+          "description": "Optional subscription auto-renewal indicator."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Entitlement creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last server verification timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "tier",
+        "status",
+        "planId",
+        "billingProvider",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MembershipHistoryEvent": {
+      "title": "MembershipHistoryEvent",
+      "description": "Read-only server-written billing & renewal history entry under /memberships/{userId}/history/{historyId}.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owning Firebase Auth UID."
+        },
+        "eventType": {
+          "type": "string",
+          "description": "Lifecycle event (PURCHASED, RENEWED, EXPIRED, CANCELLED, REFUNDED)."
+        },
+        "planId": {
+          "type": "string",
+          "description": "Google Play Billing product/plan identifier."
+        },
+        "amountDisplay": {
+          "type": "string",
+          "description": "Formatted amount label (e.g., ₹29/month)."
+        },
+        "status": {
+          "type": "string",
+          "description": "Status resulting from this event (ACTIVE, EXPIRED, CANCELLED)."
+        },
+        "billingProvider": {
+          "type": "string",
+          "description": "Verified billing source (GOOGLE_PLAY_BILLING)."
+        },
+        "periodStart": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional billing cycle start timestamp."
+        },
+        "periodEnd": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional billing cycle end timestamp."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server event timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "eventType",
+        "planId",
+        "status",
+        "billingProvider",
+        "createdAt"
+      ]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Server-provisioned admin role marker keyed by Firebase Auth UID. Never writable by client SDKs.",
+      "type": "object",
+      "properties": {
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when admin privileges were granted."
+        }
+      }
+    },
+    "Certificate": {
+      "title": "Certificate",
+      "description": "Official digital achievement certificate issued exclusively by verified admins or trusted backend. Users may only read their own certificates and can never create, modify, or delete them.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Immutable Firebase Auth UID of the certificate recipient."
+        },
+        "competitionId": {
+          "type": "string",
+          "description": "Immutable competition document ID."
+        },
+        "submissionId": {
+          "type": "string",
+          "description": "Optional approved submission document ID."
+        },
+        "recipientName": {
+          "type": "string",
+          "description": "Optional creator display name snapshot."
+        },
+        "title": {
+          "type": "string",
+          "description": "Certificate title (2 to 140 characters)."
+        },
+        "competitionTitle": {
+          "type": "string",
+          "description": "Competition title snapshot (1 to 140 characters)."
+        },
+        "category": {
+          "type": "string",
+          "description": "Competition discipline.",
+          "enum": ["DRAWING", "SINGING", "STORYTELLING", "VOICEOVER"]
+        },
+        "badgeLabel": {
+          "type": "string",
+          "description": "Achievement badge label (e.g., Official Finalist, Verified Entry, Winner)."
+        },
+        "verificationCode": {
+          "type": "string",
+          "description": "Unique uppercase verification code (e.g., TV-CERT-2026-AB12CD)."
+        },
+        "certificateRef": {
+          "type": "string",
+          "description": "Certificate storage path or HTTPS download reference."
+        },
+        "issuedBy": {
+          "type": "string",
+          "description": "Immutable UID of the verified admin who issued the certificate."
+        },
+        "revoked": {
+          "type": "boolean",
+          "description": "Whether the certificate has been revoked by a verified admin."
+        },
+        "issuedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable issue timestamp written via FieldValue.serverTimestamp()."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable creation timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "competitionId",
+        "title",
+        "competitionTitle",
+        "category",
+        "badgeLabel",
+        "verificationCode",
+        "certificateRef",
+        "issuedBy",
+        "revoked",
+        "issuedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Immutable append-only audit trail recording important admin actions (competition edits, submission approvals/rejections, certificate issuance/revocation). Readable and creatable only by verified admins; updates and deletes are permanently blocked.",
+      "type": "object",
+      "properties": {
+        "adminUid": {
+          "type": "string",
+          "description": "UID of the verified admin who performed the action."
+        },
+        "actionType": {
+          "type": "string",
+          "description": "Audited action identifier.",
+          "enum": [
+            "COMPETITION_CREATED",
+            "COMPETITION_UPDATED",
+            "COMPETITION_PUBLISHED",
+            "COMPETITION_UNPUBLISHED",
+            "COMPETITION_DELETED",
+            "SUBMISSION_APPROVED",
+            "SUBMISSION_REJECTED",
+            "SUBMISSION_RESET_PENDING",
+            "CERTIFICATE_ISSUED",
+            "CERTIFICATE_REVOKED",
+            "WINNER_DECLARED",
+            "LEADERBOARD_UPDATED",
+            "NOTIFICATION_DISPATCHED",
+            "ARTWORK_FEATURED",
+            "ARTWORK_PUBLISHED"
+          ]
+        },
+        "targetCollection": {
+          "type": "string",
+          "description": "Affected Firestore collection name.",
+          "enum": [
+            "competitions",
+            "submissions",
+            "certificates",
+            "registrations",
+            "winners",
+            "leaderboard",
+            "notifications",
+            "artworks"
+          ]
+        },
+        "targetDocumentId": {
+          "type": "string",
+          "description": "Document ID targeted by the admin action."
+        },
+        "targetUserId": {
+          "type": "string",
+          "description": "Optional UID of the participant affected by the action."
+        },
+        "summary": {
+          "type": "string",
+          "description": "Concise human-readable audit log summary (3 to 400 characters)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable audit event timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "adminUid",
+        "actionType",
+        "targetCollection",
+        "targetDocumentId",
+        "summary",
+        "createdAt"
+      ]
+    },
+    "FcmDeviceToken": {
+      "title": "FcmDeviceToken",
+      "description": "Private owner-only Firebase Cloud Messaging (FCM) device token stored under /users/{userId}/fcmTokens/{tokenId}. Document ID is a deterministic SHA-256 hash prefix (`fcm_<40hex>`) so raw device tokens are never exposed in document paths.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Immutable Firebase Auth UID matching the parent user document ID."
+        },
+        "token": {
+          "type": "string",
+          "description": "FCM device registration token (20 to 4096 characters)."
+        },
+        "platform": {
+          "type": "string",
+          "description": "Client operating system.",
+          "enum": ["ANDROID"]
+        },
+        "appVersion": {
+          "type": "string",
+          "description": "Application version string (1 to 32 characters)."
+        },
+        "sdkInt": {
+          "type": "integer",
+          "description": "Android SDK API level (21 to 99)."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether this device token is active for push delivery."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable token registration timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last token refresh timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "token",
+        "platform",
+        "appVersion",
+        "sdkInt",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Owner-only creator profile document keyed by Firebase Auth UID."
+    },
+    "/users/{userId}/fcmTokens/{tokenId}": {
+      "schema": {
+        "$ref": "#/entities/FcmDeviceToken"
+      },
+      "description": "Owner-only FCM device tokens for push alerts and rotation/sign-out cleanup."
+    },
+    "/competitions/{competitionId}": {
+      "schema": {
+        "$ref": "#/entities/Competition"
+      },
+      "description": "Free creative competitions created and managed exclusively by verified admins."
+    },
+    "/registrations/{registrationId}": {
+      "schema": {
+        "$ref": "#/entities/Registration"
+      },
+      "description": "Participant competition registrations using deterministic ID `{competitionId}_{userId}`."
+    },
+    "/submissions/{submissionId}": {
+      "schema": {
+        "$ref": "#/entities/Submission"
+      },
+      "description": "Participant creative submissions using deterministic ID `{competitionId}_{userId}` linked to confirmed registrations."
+    },
+    "/winners/{winnerId}": {
+      "schema": {
+        "$ref": "#/entities/Winner"
+      },
+      "description": "Official competition winners declared exclusively by verified admins."
+    },
+    "/leaderboard/{entryId}": {
+      "schema": {
+        "$ref": "#/entities/LeaderboardEntry"
+      },
+      "description": "Performance-only leaderboard entries writable exclusively by verified admins/backend."
+    },
+    "/notifications/{notificationId}": {
+      "schema": {
+        "$ref": "#/entities/Notification"
+      },
+      "description": "User-owned notifications readable/deletable by recipient; creation restricted to verified admins/backend."
+    },
+    "/artworks/{artworkId}": {
+      "schema": {
+        "$ref": "#/entities/Artwork"
+      },
+      "description": "Published community artworks with atomic single-like counters."
+    },
+    "/artworks/{artworkId}/likes/{likerUid}": {
+      "schema": {
+        "$ref": "#/entities/ArtworkLike"
+      },
+      "description": "Per-user single-like receipt preventing duplicate likes on an artwork."
+    },
+    "/memberships/{userId}": {
+      "schema": {
+        "$ref": "#/entities/Membership"
+      },
+      "description": "Server-verified Premium membership entitlements (strictly read-only to clients; never client-writable)."
+    },
+    "/memberships/{userId}/history/{historyId}": {
+      "schema": {
+        "$ref": "#/entities/MembershipHistoryEvent"
+      },
+      "description": "Read-only server-written billing and renewal history for a user's Premium membership."
+    },
+    "/admins/{adminId}": {
+      "schema": {
+        "$ref": "#/entities/AdminMarker"
+      },
+      "description": "Read-only self-check admin role markers managed outside client SDKs."
+    },
+    "/certificates/{certificateId}": {
+      "schema": {
+        "$ref": "#/entities/Certificate"
+      },
+      "description": "Official digital certificates readable only by their owning user or verified admins, and writable exclusively by verified admins."
+    },
+    "/adminAuditLogs/{logId}": {
+      "schema": {
+        "$ref": "#/entities/AdminAuditLog"
+      },
+      "description": "Immutable append-only audit log of verified admin actions."
+    }
+  }
+}

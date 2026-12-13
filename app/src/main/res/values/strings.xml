@@ -1,0 +1,91 @@
+<resources>
+    <string name="app_name">TalentVerse</string>
+    <string name="tagline">Discover Your Talent. Share Your Creativity.</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_explore">Explore</string>
+    <string name="nav_winners">Winners</string>
+    <string name="nav_notifications">Alerts</string>
+    <string name="nav_profile">Profile</string>
+
+    <!-- Common Actions -->
+    <string name="action_back">Go back</string>
+    <string name="action_explore_all">Explore All Competitions</string>
+    <string name="action_view_all">View All</string>
+    <string name="action_submit_entry">Submit Entry</string>
+    <string name="action_bookmark">Bookmark competition</string>
+    <string name="action_remind_me">Remind Me</string>
+    <string name="action_reminded">Reminder Set</string>
+    <string name="action_mark_all_read">Mark all read</string>
+    <string name="action_toggle_theme">Switch appearance theme</string>
+    <string name="action_enter_stage">Enter TalentVerse</string>
+
+    <!-- Sections -->
+    <string name="home_welcome_eyebrow">CREATIVE STAGE</string>
+    <string name="home_welcome_title">Discover Your Talent</string>
+    <string name="home_featured">Featured Competitions</string>
+    <string name="home_categories">Competition Categories</string>
+    <string name="home_upcoming">Upcoming Competitions</string>
+    <string name="home_recent_winners">Recent Winners</string>
+
+    <!-- Explore -->
+    <string name="explore_title">Explore Competitions</string>
+    <string name="explore_search_hint">Search competitions, themes, or skills...</string>
+
+    <!-- Registration -->
+    <string name="registration_title">Join Competition</string>
+    <string name="registration_confirmed_title">Registration Confirmed</string>
+    <string name="my_competitions_title">My Competitions</string>
+
+    <!-- Submission -->
+    <string name="submission_title">Submit Your Entry</string>
+    <string name="submission_success_title">Entry Submitted!</string>
+    <string name="submission_success_body">Your creative work has been recorded in your local studio portfolio and is ready for review.</string>
+    <string name="drawing_submission_title">Submit Artwork</string>
+    <string name="drawing_submission_preview_title">Review Submission</string>
+    <string name="drawing_submission_confirmed_title">Artwork Submitted!</string>
+    <string name="drawing_submission_confirmed_body">Your drawing has been saved locally and recorded with status Pending Review.</string>
+    <string name="drawing_submission_registration_required_title">Registration Required</string>
+    <string name="drawing_submission_deadline_passed_title">Submission Deadline Passed</string>
+    <string name="drawing_submission_local_storage_note">Stored locally in private device storage • Architecture ready for future Firebase Storage &amp; Firestore sync.</string>
+    <string name="audio_submission_preview_title">Review Audio Entry</string>
+    <string name="audio_submission_supported_formats">Supported formats: MP3, WAV only (max 25 MB) • Audio only, no video files</string>
+    <string name="my_submissions_title">My Submissions</string>
+
+    <!-- Winners -->
+    <string name="winners_title">Winners Gallery</string>
+    <string name="winners_subtitle">Celebrating standout artistry across every TalentVerse discipline.</string>
+
+    <!-- Notifications -->
+    <string name="notifications_title">Notifications</string>
+    <string name="notifications_empty">You are all caught up on competition news and updates.</string>
+
+    <!-- Profile & Membership -->
+    <string name="profile_title">Creator Studio</string>
+    <string name="profile_cloud_ready">Firebase-ready architecture • Local persistence active</string>
+    <string name="premium_membership_title">TalentVerse Premium</string>
+
+    <!-- Admin Dashboard (Development Only Prototype) -->
+    <string name="admin_dashboard_title">Admin Dashboard</string>
+    <string name="admin_dev_only_label">DEVELOPMENT ONLY</string>
+    <string name="admin_dashboard_entry_subtitle">Manage free competitions, users, submissions, ads, and membership stats</string>
+
+    <!-- Firebase Authentication & Account -->
+    <string name="auth_eyebrow">SEASON 5 • CREATIVE ARENA</string>
+    <string name="auth_card_title">Sign in to Creator Studio</string>
+    <string name="auth_card_subtitle">Continue with your Google account to save your profile, join free competitions, and sync across sessions.</string>
+    <string name="auth_benefit_competitions">100% free entry across Drawing, Singing, Storytelling &amp; Voiceover</string>
+    <string name="auth_benefit_cloud_profile">Profile linked securely to your Firebase UID in Cloud Firestore</string>
+    <string name="auth_benefit_secure_google">Verified Google Sign-In powered by Android Credential Manager</string>
+    <string name="auth_continue_with_google">Continue with Google</string>
+    <string name="auth_checking_session">Checking session…</string>
+    <string name="auth_signing_in">Signing in with Google…</string>
+    <string name="auth_syncing_profile">Syncing your profile…</string>
+    <string name="auth_privacy_note">Your Google email stays private to your own account and is never shown publicly.</string>
+    <string name="profile_account_title">Signed-In Account</string>
+    <string name="profile_sign_out">Sign Out</string>
+    <string name="profile_sign_out_dialog_title">Sign out of TalentVerse?</string>
+    <string name="profile_sign_out_dialog_body">You will return to the sign-in screen. Your cloud profile and local studio records stay linked to your account.</string>
+    <string name="profile_cloud_synced">Firebase Auth &amp; Firestore Profile Connected</string>
+</resources>

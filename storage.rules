@@ -1,0 +1,107 @@
+rules_version = '2';
+
+// TalentVerse Firebase Storage Security Rules
+//
+// Security guarantees:
+// 1. Default deny all paths — private submissions are NEVER publicly readable.
+// 2. Submissions are organized strictly under:
+//      /submissions/{userId}/{competitionId}/{submissionId}/{fileName}
+//    where submissionId == "{competitionId}_{userId}".
+// 3. Only the authenticated owner (request.auth.uid == userId) can upload/replace
+//    their own submission file, and only the owner or a verified admin can read it.
+// 4. Server-side MIME type and file size validation:
+//    - Drawing & Painting: JPG, JPEG, PNG up to 15 MB
+//    - Singing / Storytelling / Voiceover: MP3, WAV up to 25 MB
+//    - All video formats and executable/unknown types are rejected.
+// 5. Certificate files under /certificates/{userId}/... are owner/admin readable
+//    and writable exclusively by verified admins.
+//
+// NOTE on multi-admin access:
+// TalentVerse uses a named Cloud Firestore database rather than `(default)`.
+// For multi-admin Storage access beyond the verified owner email, grant Firebase Auth
+// Custom Claims (`{ admin: true }`) via Admin SDK / Cloud Functions.
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string &&
+        id.size() >= 1 &&
+        id.size() <= 128 &&
+        id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isStorageAdmin() {
+      return isSignedIn() && (
+        ('admin' in request.auth.token && request.auth.token.admin == true) ||
+        (
+          'email' in request.auth.token &&
+          'email_verified' in request.auth.token &&
+          request.auth.token.email == 'harshmahato150@gmail.com' &&
+          request.auth.token.email_verified == true
+        )
+      );
+    }
+
+    function isAllowedDrawingUpload() {
+      return request.resource != null &&
+        request.resource.size > 0 &&
+        request.resource.size <= 15 * 1024 * 1024 &&
+        request.resource.contentType != null &&
+        request.resource.contentType.matches('image/(jpeg|jpg|png)');
+    }
+
+    function isAllowedAudioUpload() {
+      return request.resource != null &&
+        request.resource.size > 0 &&
+        request.resource.size <= 25 * 1024 * 1024 &&
+        request.resource.contentType != null &&
+        request.resource.contentType.matches('audio/(mpeg|mp3|wav|x-wav|wave|vnd\\.wave)');
+    }
+
+    // Participant creative submissions (private by default)
+    match /submissions/{userId}/{competitionId}/{submissionId}/{fileName} {
+      allow read: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidId(competitionId) &&
+        isValidId(submissionId) &&
+        (request.auth.uid == userId || isStorageAdmin());
+
+      allow create, update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidId(competitionId) &&
+        isValidId(submissionId) &&
+        request.auth.uid == userId &&
+        submissionId == competitionId + '_' + userId &&
+        fileName.size() >= 1 &&
+        fileName.size() <= 255 &&
+        (isAllowedDrawingUpload() || isAllowedAudioUpload());
+
+      allow delete: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidId(competitionId) &&
+        isValidId(submissionId) &&
+        (request.auth.uid == userId || isStorageAdmin());
+    }
+
+    // Official digital certificates (owner or admin read; admin-only write)
+    match /certificates/{userId}/{certificateId}/{fileName} {
+      allow read: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidId(certificateId) &&
+        (request.auth.uid == userId || isStorageAdmin());
+
+      allow create, update, delete: if isStorageAdmin() &&
+        isValidId(userId) &&
+        isValidId(certificateId);
+    }
+
+    // Global safety net: deny all other paths
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

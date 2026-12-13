@@ -1,0 +1,6 @@
+{
+  "name": "TalentVerse",
+  "description": "Discover Your Talent. Share Your Creativity. A modern creative competition platform for drawing, singing, storytelling, and voiceover.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
